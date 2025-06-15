@@ -1,5 +1,8 @@
 #!/bin/bash -e
 
+install -m 644 files/clockworkpi.list "${ROOTFS_DIR}/etc/apt/sources.list.d/"
+sed -i "s/RELEASE/${RELEASE}/g" "${ROOTFS_DIR}/etc/apt/sources.list"
+sed -i "s/RELEASE/${RELEASE}/g" "${ROOTFS_DIR}/etc/apt/sources.list.d/clockworkpi.list"
 true > "${ROOTFS_DIR}/etc/apt/sources.list"
 install -m 644 files/debian.sources "${ROOTFS_DIR}/etc/apt/sources.list.d/"
 install -m 644 files/raspi.sources "${ROOTFS_DIR}/etc/apt/sources.list.d/"
@@ -13,6 +16,8 @@ else
 	rm -f "${ROOTFS_DIR}/etc/apt/apt.conf.d/51cache"
 fi
 
+cat files/cpi.gpg.key | gpg --dearmor > "${STAGE_WORK_DIR}/cpi-main-stable.gpg"
+install -m 644 "${STAGE_WORK_DIR}/cpi-main-stable.gpg" "${ROOTFS_DIR}/etc/apt/trusted.gpg.d/"
 if [ -n "$TEMP_REPO" ]; then
 	install -m 644 /dev/null "${ROOTFS_DIR}/etc/apt/sources.list.d/00-temp.list"
 	echo "$TEMP_REPO" | sed "s/RELEASE/$RELEASE/g" > "${ROOTFS_DIR}/etc/apt/sources.list.d/00-temp.list"

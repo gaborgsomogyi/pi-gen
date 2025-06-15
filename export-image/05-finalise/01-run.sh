@@ -3,7 +3,6 @@
 IMG_FILE="${STAGE_WORK_DIR}/${IMG_FILENAME}${IMG_SUFFIX}.img"
 INFO_FILE="${STAGE_WORK_DIR}/${IMG_FILENAME}${IMG_SUFFIX}.info"
 SBOM_FILE="${STAGE_WORK_DIR}/${IMG_FILENAME}${IMG_SUFFIX}.sbom"
-BMAP_FILE="${STAGE_WORK_DIR}/${IMG_FILENAME}${IMG_SUFFIX}.bmap"
 OS_JSON_FILE="${STAGE_WORK_DIR}/${IMG_FILENAME}${IMG_SUFFIX}.os.json"
 
 on_chroot <<- EOF
@@ -12,8 +11,9 @@ on_chroot <<- EOF
 		hardlink -t /usr/share/doc
 	fi
 	if [ -f /usr/lib/systemd/system/apt-listchanges.service ]; then
-		python3 -m apt_listchanges.populate_database --profile apt
+		rm /etc/apt/apt.conf.d/20listchanges
 		systemctl disable apt-listchanges.timer
+		apt -y purge apt-listchanges
 	fi
 	install -m 755 -o systemd-timesync -g systemd-timesync -d /var/lib/systemd/timesync
 	install -m 644 -o systemd-timesync -g systemd-timesync /dev/null /var/lib/systemd/timesync/clock
@@ -63,6 +63,45 @@ find "${ROOTFS_DIR}/var/log/" -type f -exec cp /dev/null {} \;
 
 rm -f "${ROOTFS_DIR}/root/.vnc/private.key"
 rm -f "${ROOTFS_DIR}/etc/vnc/updateid"
+
+	cp files/rc.local "${ROOTFS_DIR}/etc/rc.local"
+
+	echo -n "Configuring Desktop: "
+	if [[ -d "${ROOTFS_DIR}/etc/xdg/labwc-greeter" ]]; then
+               for d in "${ROOTFS_DIR}/home/"* ; do
+                       owner_id=$(stat -c '%u' "$d")
+                       mkdir -p "$d/.config"
+                       cp -rf files/user/.* "$d/" || echo "cp failed"
+                       chown -R $owner_id "$d/.config"
+		       mkdir -p "${ROOTFS_DIR}/etc/skel/.config"
+                       cp -r files/user/.config/* "${ROOTFS_DIR}/etc/skel/.config/"
+                   sed -i '1 a wlr-randr --output DSI-1 --transform 270 &' "${ROOTFS_DIR}/etc/xdg/labwc-greeter/autostart"
+                   sed -i '2 a wlr-randr --output DSI-2 --transform 270 &' "${ROOTFS_DIR}/etc/xdg/labwc-greeter/autostart"
+               done
+                       echo "Done"
+	else
+		echo "Skipped"
+	fi
+	
+	echo -n "Configuring Wayfire: "
+	if [[ -d "${ROOTFS_DIR}/etc/wayfire" ]]; then
+		echo "Done"
+	else
+		echo "Skipped"
+	fi
+
+
+
+    echo -n "Configuring X11 Screen Rotation: "
+    if [[ -d "${ROOTFS_DIR}/etc/X11" ]]; then
+        echo "xrandr --output DSI-1 --transform 270" > "${ROOTFS_DIR}/etc/X11/Xsession.d/100custom_xrandr"
+        echo "xrandr --output DSI-2 --transform 270" >> "${ROOTFS_DIR}/etc/X11/Xsession.d/100custom_xrandr"
+        echo "Done"
+    else
+        echo "Skipped"
+    fi
+
+
 
 update_issue "$(basename "${EXPORT_DIR}")"
 install -m 644 "${ROOTFS_DIR}/etc/rpi-issue" "${ROOTFS_DIR}/boot/firmware/issue.txt"
@@ -114,12 +153,6 @@ else
 fi
 
 unmount_image "${IMG_FILE}"
-
-if hash bmaptool 2>/dev/null; then
-	bmaptool create \
-		-o "${BMAP_FILE}" \
-		"${IMG_FILE}"
-fi
 
 RAW_SHA256="${STAGE_WORK_DIR}/raw.sha256"
 DOWNLOAD_SHA256="${STAGE_WORK_DIR}/download.sha256"
@@ -190,10 +223,7 @@ EOF
 rm -f "${RAW_SHA256}" "${DOWNLOAD_SHA256}"
 
 if [ -f "${SBOM_FILE}" ]; then
-	xz -c "${SBOM_FILE}" > "$DEPLOY_DIR/$(basename "${SBOM_FILE}").xz"
-fi
-if [ -f "${BMAP_FILE}" ]; then
-	cp "$BMAP_FILE" "$DEPLOY_DIR/"
+	xz -c "${SBOM_FILE}" > "$DEPLOY_DIR/image_$(basename "${SBOM_FILE}").xz"
 fi
 cp "$INFO_FILE" "$DEPLOY_DIR/"
 cp "$OS_JSON_FILE" "$DEPLOY_DIR/"
