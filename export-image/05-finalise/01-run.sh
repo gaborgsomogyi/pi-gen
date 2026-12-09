@@ -13,7 +13,7 @@ on_chroot <<- EOF
 	if [ -f /usr/lib/systemd/system/apt-listchanges.service ]; then
 		rm /etc/apt/apt.conf.d/20listchanges
 		systemctl disable apt-listchanges.timer
-		apt -y purge apt-listchanges
+		apt-get -y purge apt-listchanges
 	fi
 	install -m 755 -o systemd-timesync -g systemd-timesync -d /var/lib/systemd/timesync
 	install -m 644 -o systemd-timesync -g systemd-timesync /dev/null /var/lib/systemd/timesync/clock
